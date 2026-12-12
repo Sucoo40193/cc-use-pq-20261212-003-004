@@ -15,7 +15,7 @@ export const list=(items)=>el('ul',{class:'rows'},...items.map(values=>el('li',{
 export const money=(value)=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:'CNY'}).format(value/100);
 export const field=(label,control)=>el('label',{},label,control);
 export const input=(name,attrs={})=>el('input',{name,required:true,...attrs});
-export const select=(name,options)=>el('select',{name},...options.map(({id,title})=>el('option',{value:id},title)));
+export const select=(name,options,attrs={})=>el('select',{name,...attrs},...options.map(({id,title})=>el('option',{value:id},title)));
 
 export function button(label,fn,attrs={}) {
   const node=el('button',{type:'button',...attrs},label);

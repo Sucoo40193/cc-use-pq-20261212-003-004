@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {walkScope} from './scope-journey.js';
 
 export async function walk(page,lab,model,origin) {
   const get=selector=>page.locator(selector);
@@ -108,7 +109,9 @@ export async function walk(page,lab,model,origin) {
   await click('[data-portfolio-choice="compare"]');
   await see('[data-portfolio-compare]');
   assert.deepEqual(model.comparePublished().absent,[recorded.name]);
+  const scopeFlow=await walkScope(page,lab,model,origin);
   await page.waitForLoadState('networkidle');
   return {initial,end:await lab.metrics(),requests:lab.rows(),
-    result:{issued:recorded,delta:model.difference(session,'q3'),finance:model.finance(session),ledger,fundingSlip,slip}};
+    result:{issued:recorded,delta:model.difference(session,'q3'),finance:model.finance(session),
+      ledger,fundingSlip,slip,scope:scopeFlow.result}};
 }

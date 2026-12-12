@@ -73,6 +73,17 @@ export function markdown(report) {
   }
   lines.push('## 核对结果','','正式报告签发工作版 '+split.outcome.issued.revision+'。',
     '更正凭证后，正式版本保持原值，差异在当期核对中独立可查。','');
+  const scope=split.outcome.scope;
+  if(scope) {
+    const project=scope.comparison;
+    lines.push('### 片区扩缩围','',
+      '退出点位 '+project.exited.points.map(row=>row.title).join('、')+'；'
+        +'新纳入 '+project.entered.points.map(row=>row.title).join('、')+'。',
+      '两期同口径拆分：共同点位 '+format(project.continuing.difference)
+        +'，新纳入 +'+format(project.entered.current)
+        +'，上期退出原基数 '+format(project.exited.prior)+'。',
+      '四季度签发达标 '+scope.signedQ4.coverage+' 项；三季度原档与导出文本保持原值。','');
+  }
   return lines.join('\n');
 }
 

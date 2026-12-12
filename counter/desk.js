@@ -3,10 +3,11 @@ import {programme,directory,period,windows} from '../evidence/programmes.js';
 import {draftEntry,latest,proofHistory} from '../evidence/journal.js';
 import {balances,obligations,outgoing} from '../appropriation/ledger.js';
 import {differences,printable,projection,publishReport} from '../review/periods.js';
+import {derive,draftScope} from '../review/scope.js';
 import {requireThat} from '../review/rules.js';
 
 import {statement,statementText,fundingQueue} from '../appropriation/statement.js';
-import {summary as portfolio,comparePeriods} from '../review/portfolio.js';
+import {summary as portfolio,comparePeriods,compareReports} from '../review/portfolio.js';
 
 const decode=row=>JSON.parse(row.value);
 function canonical(value) {
@@ -45,7 +46,17 @@ export function counter(path,clock=()=>new Date()) {
   function summary(id) {
     const plan=programme(id);
     const history=events(id);
-    return {id,name:plan.name,goals:plan.goals,periods:windows,revision:history.length,
+    const scope=derive(plan,history);
+    const current=scope.targetAt;
+    return {id,name:plan.name,
+      goals:scope.goals.map(item=>({id:item.id,title:item.title,unit:item.unit,
+        target:current(item,'9999-12-31'),assignee:item.assignee,fund:item.fund,
+        base:item.base,from:item.from,through:item.through,exitDay:item.exitDay})),
+      periods:windows,revision:history.length,
+      scope:{changes:scope.changes.map(row=>({sequence:row.sequence,day:row.day,note:row.note})),
+        entered:scope.enters.map(row=>row.id),exited:scope.exits.map(row=>row.id),
+        targets:Object.fromEntries(scope.goals.map(item=>[item.id,current(item,'9999-12-31')])),
+        limits:scope.limitsAt('9999-12-31')},
       issued:listReport.all(id).map(row=>decode(row).id)};
   }
 
@@ -57,11 +68,16 @@ export function counter(path,clock=()=>new Date()) {
   function finance(id) {
     const plan=programme(id);
     const history=events(id);
+    const scope=derive(plan,history);
     return {
-      accounts:balances(plan,history),
+      accounts:balances(plan,history,'9999-12-31',scope.limitsAt('9999-12-31')),
       orders:[...obligations(history).values()],
       revision:history.length,
     };
+  }
+
+  function scopeOf(id,history=events(id)) {
+    return derive(programme(id),history);
   }
 
   function preview(id,window) {
@@ -87,17 +103,20 @@ export function counter(path,clock=()=>new Date()) {
       requireThat(input.revision===history.length,'stale','工作版已改变，请重新读取',409,{revision:history.length});
       const today=clock().toISOString().slice(0,10);
       const sequence=history.length+1;
+      const scope=derive(plan,history);
       let event;
       if(action==='issue') {
         requireThat(!readReport.get(id,input.period),'already_issued','该期间已有正式版本');
         const release=publishReport(plan,history,input.period,history.length,today);
         saveReport.run(id,input.period,JSON.stringify(release));
         event={kind:'issue',period:input.period};
+      } else if(action==='scope') {
+        event=draftScope(plan,history,input,today);
       } else if(['report','correct','void'].includes(action)) {
-        event=draftEntry(plan,history,action,input,today);
+        event=draftEntry(plan,history,action,input,today,scope);
       } else {
         requireThat(['commit','pay','release','return'].includes(action),'action','未知办理动作',404);
-        event=outgoing(plan,history,action,input,today);
+        event=outgoing(plan,history,action,input,today,scope);
       }
       saveEvent.run(id,sequence,JSON.stringify({...event,sequence,recorded:today}));
       const output={programme:id,revision:sequence,action,proof:event.proof??null,
@@ -117,6 +136,9 @@ export function counter(path,clock=()=>new Date()) {
       return row?decode(row):undefined;
     });
   }
+  const signedComparison=(id,window)=>compareReports(
+    published('q3').released.find(row=>row.id===id),
+    published('q4').released.find(row=>row.id===id),period('q3').title,period('q4').title);
   const selectedStatement=(id,number)=>statement(programme(id),events(id),number);
   return {
     published,
@@ -124,6 +146,9 @@ export function counter(path,clock=()=>new Date()) {
     statement:selectedStatement,
     statementText:(id,number)=>statementText(selectedStatement(id,number)),
     queue:id=>fundingQueue(programme(id),events(id)),
+    scope:id=>scopeOf(id),
+    comparePoint:signedComparison,
+    compare:(id,window)=>signedComparison(id,window),
     directory,summary,evidence,finance,preview,report,issue,
     proof:(id,proof)=>{programme(id);return proofHistory(events(id),proof);},
     difference:(id,window)=>differences(report(id,window),preview(id,window)),

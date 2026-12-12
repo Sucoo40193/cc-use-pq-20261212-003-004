@@ -36,8 +36,9 @@ export async function render(host,head,task) {
     }
   }
 
+  const goalName=id=>head.goals.find(item=>item.id===id)?.title??id;
   const entries=rows.map(row=>{
-    const title=head.goals.find(item=>item.id===row.goal).title;
+    const title=goalName(row.goal);
     return [h(3,title),p(row.proof+' · '+row.day+' · '+(row.kind==='void'?'已作废':row.amount+' 项')),
       bar(button('查看凭证历史',()=>trace(row),{'data-proof':row.proof,class:'quiet'}))];
   });

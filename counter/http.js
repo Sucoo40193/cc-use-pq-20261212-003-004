@@ -35,11 +35,11 @@ function read(model,path) {
   if(path==='/api/portfolio/compare') return model.comparePublished();
   const portfolio=path.match(/^\/api\/portfolio\/(q[34])$/);
   if(portfolio) return model.published(portfolio[1]);
-  const route=path.match(/^\/api\/programme\/([a-z]+)(?:\/(evidence|finance|preview|report|difference|proof|statement|queue)(?:\/([a-z0-9-]+))?)?$/);
+  const route=path.match(/^\/api\/programme\/([a-z]+)(?:\/(evidence|finance|preview|report|difference|proof|statement|queue|compare|scope)(?:\/([a-z0-9-]+))?)?$/);
   requireThat(route,'route','未找到这个查询入口',404);
   const [,id,kind,segment]=route;
   if(!kind) return model.summary(id);
-  const needsDetail=['preview','report','difference','proof','statement'].includes(kind);
+  const needsDetail=['preview','report','difference','proof','statement','compare'].includes(kind);
   requireThat(Boolean(segment)===needsDetail,'route','查询路径不完整',404);
   return needsDetail?model[kind](id,segment):model[kind](id);
 }
@@ -66,7 +66,7 @@ export function app(model,folder) {
     try {
       const {pathname:path}=new URL(request.url,'http://localhost');
       if(request.method==='POST') {
-        const route=path.match(/^\/api\/programme\/([a-z]+)\/actions\/(report|correct|void|commit|pay|release|return|issue)$/);
+        const route=path.match(/^\/api\/programme\/([a-z]+)\/actions\/(report|correct|void|commit|pay|release|return|issue|scope)$/);
         requireThat(route,'route','未找到这个办理入口',404);
         const data=model.issue(route[1],route[2],request.headers['x-operation'],await receive(request));
         return json(response,data.reused?200:201,data);

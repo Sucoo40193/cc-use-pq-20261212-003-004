@@ -11,7 +11,8 @@ import {markdown} from './report.js';
 
 const manifest=JSON.parse(await readFile('dist/manifest.json','utf8'));
 const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage']});
-const chunkStages={evidence:'evidence',finance:'finance',periods:'preview',proof:'proof',reconcile:'difference',statement:'statement',portfolio:'portfolio'};
+const chunkStages={evidence:'evidence',finance:'finance',periods:'preview',proof:'proof',
+  reconcile:'difference',statement:'statement',portfolio:'portfolio',scope:'scope'};
 const pathStages={
   '/api/programme/harbour/evidence':'evidence',
   '/api/programme/harbour/finance':'finance',
@@ -22,6 +23,7 @@ const pathStages={
   '/api/programme/harbour/statement/ramp-fund':'statement',
   '/api/portfolio/q3':'portfolio',
   '/api/portfolio/compare':'portfolio',
+  '/api/programme/market/compare/q4':'compare',
 };
 
 function visibility(variant,rows) {
@@ -42,7 +44,7 @@ function visibility(variant,rows) {
 }
 
 async function visit(variant) {
-  const model=counter(':memory:',()=>new Date('2026-12-12T00:00:00Z'));
+  const model=counter(':memory:',()=>new Date('2027-01-05T00:00:00Z'));
   const server=app(model,resolve('dist',variant));
   server.listen(0,'127.0.0.1');
   await once(server,'listening');

@@ -12,7 +12,7 @@ export async function render(host,head,task) {
     field('金额（分）',input('cents',{type:'number',min:1,max:99999999})),
     field('发生日期',input('day',{type:'date',value:'2026-09-19'})),
     field('说明',input('note',{maxlength:100})));
-  const accounts=data.accounts.map(row=>[h(4,accountNames[row.fund]),
+  const accounts=data.accounts.map(row=>[h(4,accountNames[row.fund]??row.fund),
     p('批准 '+money(row.limit)+' · 可用 '+money(row.free)),
     p('待付 '+money(row.held)+' · 实付 '+money(row.paid),{class:'muted'})]);
   function edit(order,kind) {
@@ -44,7 +44,7 @@ export async function render(host,head,task) {
   const orders=data.orders.map(row=>[h(4,row.order),p(accountNames[row.fund]+' · '+row.goal),
     p('待付 '+money(row.held)+' · 已付 '+money(row.paid)),
     bar(button('支付',()=>edit(row,'pay'),{'data-pay':row.order,disabled:!row.held}),
-      button('解除',()=>edit(row,'release'),{disabled:!row.held,class:'quiet'}),
+      button('解除',()=>edit(row,'release'),{'data-release':row.order,disabled:!row.held,class:'quiet'}),
       button('登记退回',()=>edit(row,'return'),{disabled:!row.paid,class:'quiet'}),
       button('查看资金往来',()=>openStatement(row.order),{'data-statement-open':row.order,class:'quiet'}))]);
   host.replaceChildren(h(3,'资金台账',{'data-finance':true}),list(accounts),

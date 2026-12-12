@@ -1,18 +1,34 @@
 import {byGoal} from '../evidence/journal.js';
 import {fundNames,period} from '../evidence/programmes.js';
 import {balances,inWindow} from '../appropriation/ledger.js';
+import {derive} from './scope.js';
 import {requireThat} from './rules.js';
+
+function sum(rows,kind) {
+  return rows.reduce((total,row)=>{
+    if(kind==='pay') return total+(row.kind==='pay'?row.cents:row.kind==='return'?-row.cents:0);
+    return total+(row.kind==='pay'?row.cents:0);
+  },0);
+}
 
 export function projection(plan,events,window,revision) {
   const scoped=events.filter(row=>row.sequence<=revision);
+  const scope=derive(plan,scoped,revision);
   const groups=byGoal(scoped,window,revision);
   const spending=inWindow(scoped,window.from,window.through);
-  const goals=plan.goals.map(item=>{
-    const proof=groups.get(item.id)??[];
+  const current=scope.inWindow(window);
+  const effective=current.filter(item=>item.through>=window.through);
+  const departed=current.filter(item=>item.through<window.through);
+  const active=new Set(effective.map(item=>item.id));
+  const goals=effective.map(item=>{
+    const proof=(groups.get(item.id)??[]).filter(row=>row.day>=item.from&&row.day<item.through);
     const completed=proof.reduce((a,b)=>a+b.amount,0);
     const related=spending.filter(row=>row.goal===item.id);
-    const paid=related.reduce((sum,row)=>sum+(row.kind==='pay'?row.cents:row.kind==='return'?-row.cents:0),0);
-    return {id:item.id,title:item.title,unit:item.unit,target:item.target,completed,paid,proof:proof.map(row=>row.proof)};
+    const paid=sum(related,'pay');
+    const target=scope.targetFor(item.id,item.through<window.through?item.through:window.through);
+    return {id:item.id,title:item.title,unit:item.unit,target,completed,paid,
+      from:item.from,through:item.through,entered:item.from>window.from,
+      proof:proof.map(row=>row.proof)};
   });
   const attention=[];
   for(const row of goals) {
@@ -29,13 +45,27 @@ export function projection(plan,events,window,revision) {
       });
     }
   }
-  const starting=balances(plan,scoped,window.from);
-  const ending=balances(plan,scoped,window.through);
-  const accounts=ending.map((row,index)=>({...row,name:fundNames[row.fund],
+  const starting=balances(plan,scoped,window.from,scope.limitsAt(window.from));
+  const ending=balances(plan,scoped,window.through,scope.limitsAt(window.through));
+  const accounts=ending.map((row,index)=>({...row,name:fundNames[row.fund]??row.fund,
     periodPaid:row.paid-starting[index].paid,periodHeld:row.held-starting[index].held,
   }));
+  const withdrawn=departed.map(item=>{
+    const proof=(groups.get(item.id)??[]).filter(row=>row.day>=item.from&&row.day<item.through);
+    return {id:item.id,title:item.title,unit:item.unit,through:item.through,
+      target:scope.targetFor(item.id,item.through),
+      completed:proof.reduce((total,row)=>total+row.amount,0),
+      proof:proof.map(row=>row.proof)};
+  });
   return {programme:plan.id,name:plan.name,window,revision,goals,accounts,attention,
-    coverage:goals.filter(row=>row.completed>=row.target).length};
+    coverage:goals.filter(row=>row.completed>=row.target).length,
+    scope:{active:[...active],entered:goals.filter(row=>row.entered).map(row=>row.id),
+      exited:withdrawn.map(row=>row.id),withdrawn,
+      adjustments:scope.changes.map(change=>({sequence:change.sequence,day:change.day,
+        exits:change.exits,enters:change.enters,targetChanges:change.targetChanges,
+        limitChanges:change.limitChanges})),
+      limits:scope.limitsAt(window.through),
+    }};
 }
 
 export function publishReport(plan,events,reportId,revision,today) {
@@ -49,19 +79,29 @@ export function publishReport(plan,events,reportId,revision,today) {
 export function differences(before,after) {
   requireThat(before.programme===after.programme&&before.window.id===after.window.id,
     'different_period','仅能比较同项目同期间的版本',422);
-  const goals=after.goals.map(row=>{
+  const rows=new Map(after.goals.map(row=>[row.id,row]));
+  for(const row of before.goals) if(!rows.has(row.id)) rows.set(row.id,row);
+  for(const row of after.scope?.withdrawn??[]) if(!rows.has(row.id)) rows.set(row.id,row);
+  const scope=new Map((after.scope?.withdrawn??[]).map(row=>[row.id,true]));
+  const goals=[...rows.values()].map(row=>{
     const old=before.goals.find(item=>item.id===row.id);
+    const now=after.goals.find(item=>item.id===row.id);
+    const baseline=old?.completed??0;
+    const value=now?.completed??0;
     return {id:row.id,title:row.title,unit:row.unit,
-      published:old.completed,current:row.completed,change:row.completed-old.completed,
-      publishedPaid:old.paid,currentPaid:row.paid,paidChange:row.paid-old.paid};
+      published:baseline,current:value,change:value-baseline,
+      publishedPaid:old?.paid??0,currentPaid:now?.paid??0,paidChange:(now?.paid??0)-(old?.paid??0),
+      active:Boolean(now),entered:Boolean(now)&&!old,exited:Boolean(!now&&(old||scope.get(row.id)))};
   });
   const accounts=after.accounts.map(row=>{
     const old=before.accounts.find(item=>item.fund===row.fund);
-    return {fund:row.fund,name:row.name,original:old.periodPaid,current:row.periodPaid,
+    return {fund:row.fund,name:row.name,original:old?.periodPaid??0,current:row.periodPaid,
       retained:row.held,available:row.free};
   });
   return {window:after.window.id,programme:before.programme,issued:before.issued,
-    initialRevision:before.revision,currentRevision:after.revision,goals,accounts};
+    initialRevision:before.revision,currentRevision:after.revision,goals,accounts,
+    scope:{exited:goals.filter(row=>row.exited).map(row=>row.id),
+      entered:goals.filter(row=>row.entered).map(row=>row.id)}};
 }
 
 export function printable(report) {

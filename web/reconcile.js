@@ -8,7 +8,9 @@ export function renderDifference(host,data) {
   const rows=data.goals.map(row=>[h(4,row.title),
     p('签发 '+row.published+' / 现行 '+row.current+' '+row.unit),
     p('变化 '+sign(row.change)+' '+row.unit,{'data-change':row.id}),
-    p('签发净支付 '+money(row.publishedPaid)+' / 现行 '+money(row.currentPaid))]);
+    p('签发净支付 '+money(row.publishedPaid)+' / 现行 '+money(row.currentPaid)),
+    ...(row.exited?[p('已退出本期示范范围，原基数保留在签发版',{class:'muted'})]:[]),
+    ...(row.entered?[p('本期新纳入，签发版没有对应基数',{class:'muted'})]:[])]);
   const accounts=data.accounts.map(row=>[h(4,row.name),
     p('当期净支付 '+money(row.original)+' → '+money(row.current)),
     p('现行待付 '+money(row.retained)+' · 可用 '+money(row.available))]);

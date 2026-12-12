@@ -1,6 +1,11 @@
 import {obligations} from './ledger.js';
-import {fundNames,goal} from '../evidence/programmes.js';
+import {fundNames} from '../evidence/programmes.js';
+import {derive} from '../review/scope.js';
 import {identifier,requireThat} from '../review/rules.js';
+
+function goalName(plan,events,id) {
+  return derive(plan,events).goal(id)?.title??id;
+}
 
 export function statement(plan,events,number) {
   const id=identifier(number,'资金单');
@@ -37,7 +42,7 @@ export function statement(plan,events,number) {
   }
   return {
     ...state,
-    goalName:goal(plan,state.goal).title,
+    goalName:goalName(plan,events,state.goal),
     fundName:fundNames[state.fund],
     entries,
     committed:entries[0].cents,
@@ -64,11 +69,12 @@ export function statementText(data) {
 
 export function fundingQueue(plan,events) {
   const items={pending:[],disbursed:[],closed:[]};
+  const scope=derive(plan,events);
   for(const entry of obligations(events).values()) {
     const category=entry.held?'pending':entry.paid?'disbursed':'closed';
     items[category].push({
-      order:entry.order,goal:goal(plan,entry.goal).title,
-      name:fundNames[entry.fund],held:entry.held,paid:entry.paid,lastDay:entry.lastDay,
+      order:entry.order,goal:scope.goal(entry.goal)?.title??entry.goal,
+      name:fundNames[entry.fund]??entry.fund,held:entry.held,paid:entry.paid,lastDay:entry.lastDay,
     });
   }
   for(const category of Object.keys(items)) {
